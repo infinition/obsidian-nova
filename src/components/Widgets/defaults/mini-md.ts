@@ -531,11 +531,110 @@ MIT
 };
 
 // --- UTILITIES ---
-const loadLib = (url) => new Promise((resolve) => {
-    if(document.querySelector(\`script[src="\${url}"]\`)) return resolve();
-    const s = document.createElement('script'); s.src = url; s.onload = resolve;
-    document.head.appendChild(s);
-});
+const escapeHtml = (str) => String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const renderMarkdown = (src) => {
+    if (window.marked && typeof window.marked.parse === 'function') {
+        if (!window.marked.__configured && typeof window.marked.use === 'function') {
+            window.marked.use({ breaks: true });
+            window.marked.__configured = true;
+        }
+        return window.marked.parse(src);
+    }
+    const formatInline = (text) => {
+        let out = escapeHtml(text);
+        out = out.replace(/\`([^\`]+)\`/g, '<code>$1</code>');
+        out = out.replace(/!\\[([^\\]]*)\\]\\(([^)]+)\\)/g, '<img alt="$1" src="$2" />');
+        out = out.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, '<a href="$2">$1</a>');
+        out = out.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
+        out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+        out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+        out = out.replace(/\\*([^*]+)\\*/g, '<em>$1</em>');
+        out = out.replace(/_([^_]+)_/g, '<em>$1</em>');
+        return out;
+    };
+    const lines = String(src || '').split(/\\r?\\n/);
+    const htmlParts = [];
+    let inCode = false;
+    let codeLines = [];
+    let listTag = null;
+    const closeList = () => {
+        if (listTag) {
+            htmlParts.push('</' + listTag + '>');
+            listTag = null;
+        }
+    };
+    for (const line of lines) {
+        if (/^\\s*\`\`\`/.test(line)) {
+            closeList();
+            if (!inCode) {
+                inCode = true;
+                codeLines = [];
+            } else {
+                htmlParts.push('<pre><code>' + escapeHtml(codeLines.join('\\n')) + '</code></pre>');
+                inCode = false;
+            }
+            continue;
+        }
+        if (inCode) {
+            codeLines.push(line);
+            continue;
+        }
+        const heading = line.match(/^(#{1,6})\\s+(.*)$/);
+        if (heading) {
+            closeList();
+            const level = heading[1].length;
+            htmlParts.push('<h' + level + '>' + formatInline(heading[2]) + '</h' + level + '>');
+            continue;
+        }
+        if (/^\\s*(---|\\*\\*\\*|___)\\s*$/.test(line)) {
+            closeList();
+            htmlParts.push('<hr />');
+            continue;
+        }
+        const quote = line.match(/^>\\s?(.*)$/);
+        if (quote) {
+            closeList();
+            htmlParts.push('<blockquote>' + formatInline(quote[1]) + '</blockquote>');
+            continue;
+        }
+        const ul = line.match(/^\\s*[-*+]\\s+(.*)$/);
+        if (ul) {
+            if (listTag !== 'ul') {
+                closeList();
+                listTag = 'ul';
+                htmlParts.push('<ul>');
+            }
+            htmlParts.push('<li>' + formatInline(ul[1]) + '</li>');
+            continue;
+        }
+        const ol = line.match(/^\\s*\\d+\\.\\s+(.*)$/);
+        if (ol) {
+            if (listTag !== 'ol') {
+                closeList();
+                listTag = 'ol';
+                htmlParts.push('<ol>');
+            }
+            htmlParts.push('<li>' + formatInline(ol[1]) + '</li>');
+            continue;
+        }
+        if (!line.trim()) {
+            closeList();
+            continue;
+        }
+        closeList();
+        htmlParts.push('<p>' + formatInline(line) + '</p>');
+    }
+    if (inCode) {
+        htmlParts.push('<pre><code>' + escapeHtml(codeLines.join('\\n')) + '</code></pre>');
+    }
+    closeList();
+    return htmlParts.join('\\n');
+};
 
 const showToast = (message, type = 'info') => {
     const toast = document.createElement('div');
@@ -952,7 +1051,6 @@ async function exportDocument(format) {
     
     try {
         if (format === 'html') {
-            if (!window.marked) return;
             const html = \`<!DOCTYPE html>
 <html>
 <head>
@@ -966,7 +1064,7 @@ async function exportDocument(format) {
     </style>
 </head>
 <body>
-\${window.marked.parse(content)}
+\${renderMarkdown(content)}
 </body>
 </html>\`;
             downloadFile(html, filename + '.html', 'text/html');
@@ -998,12 +1096,10 @@ function downloadFile(content, filename, type) {
 
 // --- RENDER ---
 function render() {
-    if(!window.marked || !preview) return;
-    if (!window.marked.__configured) {
-        window.marked.use({ breaks: true });
-        window.marked.__configured = true;
-    }
-    preview.innerHTML = window.marked.parse(editor.value);
+    if(!preview) return;
+    const parsed = new DOMParser().parseFromString(renderMarkdown(editor.value), 'text/html');
+    const nodes = Array.from(parsed.body.childNodes).map((node) => document.importNode(node, true));
+    preview.replaceChildren(...nodes);
     
     if (tocSidebar && !tocSidebar.classList.contains('hidden')) {
         generateTOC();
@@ -1130,8 +1226,6 @@ function handleKeyboard(e) {
 
 // --- INIT ---
 async function init() {
-    await loadLib('https://cdn.jsdelivr.net/npm/marked/marked.min.js');
-    
     try {
         const s = JSON.parse(localStorage.getItem('mini-md-state'));
         if (s) {

@@ -17,7 +17,7 @@ export default class WebOSPlugin extends Plugin {
   }
 
   onunload() {
-    this.app.workspace.getLeavesOfType(VIEW_TYPE_WEBOS).forEach((leaf) => leaf.detach());
+    // Leaves are preserved across reloads
   }
 
   async activateView() {

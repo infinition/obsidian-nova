@@ -55,6 +55,12 @@ const stringifyCSV = (data: Array<Record<string, string>>, delimiter = ',') => {
   return csvLines.join('\n');
 };
 
+const setElementHtml = (target: HTMLElement, rawHtml: string) => {
+  const parsed = new DOMParser().parseFromString(rawHtml, 'text/html');
+  const nodes = Array.from(parsed.body.childNodes).map((node) => document.importNode(node, true));
+  target.replaceChildren(...nodes);
+};
+
 export const ObsidgetWidgetRunner: React.FC<ObsidgetWidgetRunnerProps> = ({
   id,
   html,
@@ -86,7 +92,8 @@ export const ObsidgetWidgetRunner: React.FC<ObsidgetWidgetRunnerProps> = ({
         cleanupRef.current();
         cleanupRef.current = null;
       }
-      shadow.innerHTML = '';
+      shadow.replaceChildren();
+      shadow.adoptedStyleSheets = [];
     }
 
     let rootElement = shadow.querySelector('[data-root="widget-root"]') as HTMLDivElement | null;
@@ -96,9 +103,9 @@ export const ObsidgetWidgetRunner: React.FC<ObsidgetWidgetRunnerProps> = ({
     }
 
     if (!isSame) {
-      const styleEl = document.createElement('style');
+      const sheet = new CSSStyleSheet();
       // MODIFICATION ICI : overflow: hidden pour forcer le calcul JS à gérer la taille
-      styleEl.textContent = `
+      sheet.replaceSync(`
 :host {
   display: block; position: relative; width: 100%; height: 100%;
   box-sizing: border-box; min-width: 0; min-height: 0;
@@ -107,10 +114,10 @@ export const ObsidgetWidgetRunner: React.FC<ObsidgetWidgetRunnerProps> = ({
 [data-root="widget-root"] > * {
   min-width: 0; min-height: 0;
 }
-${css || ''}`;
-      shadow.appendChild(styleEl);
+${css || ''}`);
+      shadow.adoptedStyleSheets = [sheet];
 
-      rootElement.innerHTML = (html || '') + '<slot></slot>';
+      setElementHtml(rootElement, (html || '') + '<slot></slot>');
       shadow.appendChild(rootElement);
       lastInitRef.current = { id, html, css, js };
     }
@@ -120,16 +127,13 @@ ${css || ''}`;
     if (maxWidth) {
       if (maxWidth.unit === 'percent' && maxWidth.value < 100) {
         container.style.maxWidth = `${maxWidth.value}%`;
-        container.style.marginLeft = 'auto';
-        container.style.marginRight = 'auto';
+        container.classList.add('mx-auto');
       } else if (maxWidth.unit === 'pixel') {
         container.style.maxWidth = `${maxWidth.value}px`;
-        container.style.marginLeft = 'auto';
-        container.style.marginRight = 'auto';
+        container.classList.add('mx-auto');
       } else {
-        container.style.maxWidth = '';
-        container.style.marginLeft = '';
-        container.style.marginRight = '';
+        container.style.removeProperty('max-width');
+        container.classList.remove('mx-auto');
       }
     }
 
@@ -369,7 +373,8 @@ ${css || ''}`;
 
     if (!isSame) {
       cleanupRef.current = () => {
-        shadow.innerHTML = '';
+        shadow.replaceChildren();
+        shadow.adoptedStyleSheets = [];
       };
     }
 

@@ -1,8 +1,8 @@
 {
     "id": "nova-desktop",
     "name": "Nova Desktop",
-    "version": "3.0.3",
-    "minAppVersion": "1.5.0",
+    "version": "3.0.4",
+    "minAppVersion": "1.8.0",
     "description": "Desktop-style interface with grid, widgets, apps, and multiple pages.",
     "author": "Fabien Polly (Infinition)",
     "authorUrl": "https://github.com/infinition",

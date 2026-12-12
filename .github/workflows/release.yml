@@ -7,48 +7,52 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # 1️⃣ Checkout
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # 2️⃣ Node
       - name: Use Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: "18"
+          node-version: "20"
 
-      # 3️⃣ Install deps
       - name: Install Dependencies
         run: npm install
 
-      # 4️⃣ Build
       - name: Build Plugin
         run: npm run build
 
-      # 5️⃣ Generate release notes (robuste, sans EOF)
+      - name: Attest Build Provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
       - name: Generate release notes
         run: |
           LAST_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
 
           if [ -z "$LAST_TAG" ]; then
-            echo "## 📝 Changes" > release_notes.txt
+            echo "## Changes" > release_notes.txt
             echo "" >> release_notes.txt
-            echo "- 🚀 Initial release" >> release_notes.txt
+            echo "- Initial release" >> release_notes.txt
           else
-            echo "## 📝 Changes" > release_notes.txt
+            echo "## Changes" > release_notes.txt
             echo "" >> release_notes.txt
             git log "$LAST_TAG"..HEAD --pretty=format:"- %s" >> release_notes.txt
           fi
 
-      # 6️⃣ Create GitHub Release
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           body_path: release_notes.txt
           files: |

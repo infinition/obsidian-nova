@@ -22,6 +22,12 @@ function debounce<T extends (...args: unknown[]) => void>(fn: T, ms: number): T 
   }) as T;
 }
 
+const setElementHtml = (target: HTMLElement, rawHtml: string) => {
+  const parsed = new DOMParser().parseFromString(rawHtml, 'text/html');
+  const nodes = Array.from(parsed.body.childNodes).map((node) => document.importNode(node, true));
+  target.replaceChildren(...nodes);
+};
+
 export const WidgetRunner: React.FC<WidgetRunnerProps> = ({
   id,
   html,
@@ -32,7 +38,7 @@ export const WidgetRunner: React.FC<WidgetRunnerProps> = ({
   onSizeChange
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const styleRef = useRef<HTMLStyleElement | null>(null);
+  const styleRef = useRef<CSSStyleSheet | null>(null);
   const lastInitRef = useRef<{ id: string; html?: string; css?: string; js?: string } | null>(null);
   const lastSizeRef = useRef<{ width: number; height: number } | null>(null);
   const resizeRafRef = useRef<number | null>(null);
@@ -48,19 +54,24 @@ export const WidgetRunner: React.FC<WidgetRunnerProps> = ({
 
     lastInitRef.current = { id, html, css, js };
 
-    if (styleRef.current) {
-      styleRef.current.remove();
-      styleRef.current = null;
-    }
+    const detachSheet = () => {
+      if (styleRef.current) {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+          (sheet) => sheet !== styleRef.current
+        );
+        styleRef.current = null;
+      }
+    };
+    detachSheet();
 
     const scopeId = `widget-${id}`;
     if (html !== undefined) {
-      container.innerHTML = html || '';
+      setElementHtml(container, html || '');
     }
     container.classList.add(scopeId);
 
     if (css) {
-      const style = document.createElement('style');
+      const sheet = new CSSStyleSheet();
       const hostSelector = '.' + scopeId;
       const scopedCss = css
         .replace(/:host\b/g, '__HOST__')
@@ -68,9 +79,9 @@ export const WidgetRunner: React.FC<WidgetRunnerProps> = ({
           if (sel.includes('__HOST__')) return sel.replace(/__HOST__/g, hostSelector) + rest;
           return `.${scopeId} ${sel}${rest}`;
         });
-      style.innerHTML = scopedCss;
-      document.head.appendChild(style);
-      styleRef.current = style;
+      sheet.replaceSync(scopedCss);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      styleRef.current = sheet;
     }
 
     const rootProxy = {
@@ -108,10 +119,7 @@ export const WidgetRunner: React.FC<WidgetRunnerProps> = ({
     }
 
     return () => {
-      if (styleRef.current) {
-        styleRef.current.remove();
-        styleRef.current = null;
-      }
+      detachSheet();
       const cleanup = (container as unknown as { _cleanup?: () => void })._cleanup;
       if (cleanup) cleanup();
     };
