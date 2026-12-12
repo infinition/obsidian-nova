@@ -921,9 +921,6 @@
   --tw-bg-opacity: 1;
   background-color: rgb(234 179 8 / var(--tw-bg-opacity, 1));
 }
-.webos-root .bg-\[url\(\'https\:\/\/www\.transparenttextures\.com\/patterns\/coffee\.png\'\)\] {
-  background-image: url('https://www.transparenttextures.com/patterns/coffee.png');
-}
 .webos-root .bg-gradient-to-br {
   background-image: linear-gradient(to bottom right, var(--tw-gradient-stops));
 }
